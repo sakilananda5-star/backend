@@ -1,0 +1,21 @@
+{
+  "name": "sot-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "REST API backend for Toko Hijab Sakila inventory management",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "bootstrap:owner": "node src/cli/bootstrap-owner.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.14.4"
+  }
+}

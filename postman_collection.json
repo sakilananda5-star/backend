@@ -1,0 +1,1545 @@
+{
+  "info": {
+    "_postman_id": "6f3c9bdb-6311-483e-9b38-07bc0a4037fc",
+    "name": "Toko Hijab Sakila — Inventory Backend API (v1)",
+    "description": "Koleksi Postman untuk REST API Sistem Informasi Manajemen Persediaan Barang Kerudung Toko Hijab Sakila (Express.js + MySQL mysql2/promise).\n\nLangkah awal:\n1. Pastikan database lokal sudah diimpor dengan sot_backend/database/demoData.sql.\n2. Jalankan `npm run bootstrap:owner` di folder backend/ untuk mengaktifkan akun Owner (`sakila@hijabsakila.id`).\n3. Jalankan request Auth > Login — token JWT akan tersimpan otomatis ke collection variable `{{token}}`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "description": "Endpoint pemeriksaan kesehatan API dan koneksi MySQL (publik).",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Memeriksa status proses API dan koneksi pool MySQL. Mengembalikan 200 bila sehat atau 503 bila database tidak tersedia."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "description": "Autentikasi JWT Bearer (HS256, masa berlaku 900 detik), profil aktor, dan pencabutan token (logout).",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const jsonData = pm.response.json();",
+                  "if (jsonData && jsonData.success && jsonData.data && jsonData.data.access_token) {",
+                  "  pm.collectionVariables.set('token', jsonData.data.access_token);",
+                  "  pm.test('JWT access_token tersimpan ke variable {{token}}', function () {",
+                  "    pm.expect(pm.collectionVariables.get('token')).to.eql(jsonData.data.access_token);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sakila@hijabsakila.id\",\n  \"password\": \"<password-yang-dikonfigurasi>\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Login dengan akun aktif (ganti placeholder password dengan password Owner yang dibuat lewat `npm run bootstrap:owner`). Script test otomatis menyimpan `data.access_token` ke `{{token}}`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Current User (Me)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/me",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Mengambil profil pengguna aktif dari Bearer token JWT."
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('token', '');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/logout",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "logout"]
+            },
+            "description": "Mencabut token saat ini (disimpan sebagai hash jti di tabel `revoked_tokens`) dan mengosongkan variable `{{token}}`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "description": "Ringkasan stok, varian stok rendah, dan pergerakan persediaan berbasis data operasional live.",
+      "item": [
+        {
+          "name": "Get Dashboard Summary",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/dashboard/summary?from=2026-10-01&to=2026-10-31",
+              "host": ["{{base_url}}"],
+              "path": ["dashboard", "summary"],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-10-01",
+                  "description": "Tanggal mulai (YYYY-MM-DD), harus berpasangan dengan `to`."
+                },
+                {
+                  "key": "to",
+                  "value": "2026-10-31",
+                  "description": "Tanggal akhir (YYYY-MM-DD), harus berpasangan dengan `from`."
+                }
+              ]
+            },
+            "description": "Akses: Owner, Admin Gudang. Hapus `from` & `to` sekaligus untuk mengagregasi seluruh histori transaksi terkonfirmasi."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Master Data",
+      "description": "CRUD Kategori, Pemasok, Produk, dan Varian Produk.",
+      "item": [
+        {
+          "name": "Categories",
+          "item": [
+            {
+              "name": "List Categories",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/categories?page=1&page_size=20&sort_by=category_name&sort_dir=asc",
+                  "host": ["{{base_url}}"],
+                  "path": ["categories"],
+                  "query": [
+                    { "key": "q", "value": "", "disabled": true },
+                    { "key": "is_active", "value": "true", "disabled": true },
+                    { "key": "page", "value": "1" },
+                    { "key": "page_size", "value": "20" },
+                    { "key": "sort_by", "value": "category_name" },
+                    { "key": "sort_dir", "value": "asc" }
+                  ]
+                },
+                "description": "Akses: Owner, Admin Gudang."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Category",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"category_name\": \"Syari\",\n  \"description\": \"Kategori kerudung syari ukuran besar.\",\n  \"is_active\": true\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/categories",
+                  "host": ["{{base_url}}"],
+                  "path": ["categories"]
+                },
+                "description": "Akses: Owner."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Category by ID",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/categories/1",
+                  "host": ["{{base_url}}"],
+                  "path": ["categories", "1"]
+                },
+                "description": "Akses: Owner, Admin Gudang. ID 1 = Daily Wear (demoData.sql)."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Category",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"description\": \"Kategori produk kerudung untuk pemakaian harian dan kerja.\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/categories/1",
+                  "host": ["{{base_url}}"],
+                  "path": ["categories", "1"]
+                },
+                "description": "Akses: Owner."
+              },
+              "response": []
+            },
+            {
+              "name": "Archive / Delete Category",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "DELETE",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/categories/4",
+                  "host": ["{{base_url}}"],
+                  "path": ["categories", "4"]
+                },
+                "description": "Akses: Owner. Mengembalikan 409 jika kategori masih dipakai varian produk; jika tidak direferensikan akan diarsipkan (`is_active = false`)."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Suppliers",
+          "item": [
+            {
+              "name": "List Suppliers",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/suppliers?page=1&page_size=20&supplier_status=active",
+                  "host": ["{{base_url}}"],
+                  "path": ["suppliers"],
+                  "query": [
+                    { "key": "q", "value": "Bogor", "disabled": true },
+                    { "key": "supplier_status", "value": "active" },
+                    { "key": "category_label", "value": "Voal", "disabled": true },
+                    { "key": "page", "value": "1" },
+                    { "key": "page_size", "value": "20" },
+                    { "key": "sort_by", "value": "supplier_name", "disabled": true },
+                    { "key": "sort_dir", "value": "asc", "disabled": true }
+                  ]
+                },
+                "description": "Akses: Owner, Admin Gudang."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Supplier",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"supplier_name\": \"PT Kain Nusantara Bogor\",\n  \"phone\": \"0812-9000-4411\",\n  \"email\": \"sales@kainnusantara.id\",\n  \"address\": \"Jl. Sholeh Iskandar No. 18, Bogor\",\n  \"supplier_status\": \"active\",\n  \"categories\": [\"Voal\", \"Silk\"]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/suppliers",
+                  "host": ["{{base_url}}"],
+                  "path": ["suppliers"]
+                },
+                "description": "Akses: Owner, Admin Gudang."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Supplier by ID",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/suppliers/1",
+                  "host": ["{{base_url}}"],
+                  "path": ["suppliers", "1"]
+                },
+                "description": "Akses: Owner, Admin Gudang. ID 1 = CV Berkah Textile (demoData.sql)."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Supplier",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"0812-8800-1222\",\n  \"categories\": [\"Voal\", \"Jersey\", \"Voal Ultrafine\"]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/suppliers/1",
+                  "host": ["{{base_url}}"],
+                  "path": ["suppliers", "1"]
+                },
+                "description": "Akses: Owner, Admin Gudang."
+              },
+              "response": []
+            },
+            {
+              "name": "Archive / Delete Supplier",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "DELETE",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/suppliers/4",
+                  "host": ["{{base_url}}"],
+                  "path": ["suppliers", "4"]
+                },
+                "description": "Akses: Owner. Mengembalikan 409 jika pemasok masih direferensikan; jika tidak direferensikan akan diarsipkan (`supplier_status = inactive`)."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Products",
+          "item": [
+            {
+              "name": "List Products",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/products?page=1&page_size=20&is_active=true",
+                  "host": ["{{base_url}}"],
+                  "path": ["products"],
+                  "query": [
+                    { "key": "q", "value": "Voal", "disabled": true },
+                    { "key": "category_id", "value": "1", "disabled": true },
+                    { "key": "stock_state", "value": "low", "disabled": true },
+                    { "key": "is_active", "value": "true" },
+                    { "key": "page", "value": "1" },
+                    { "key": "page_size", "value": "20" },
+                    { "key": "sort_by", "value": "product_name", "disabled": true },
+                    { "key": "sort_dir", "value": "asc", "disabled": true }
+                  ]
+                },
+                "description": "Akses: Owner, Admin Gudang."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Product (with Variants)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"product_name\": \"Silk Satin Exclusive\",\n  \"description\": \"Koleksi hijab silk satin lembut.\",\n  \"is_active\": true,\n  \"variants\": [\n    {\n      \"sku\": \"SKL-SL-PM-IVR\",\n      \"barcode\": \"8990001000011\",\n      \"category_id\": 2,\n      \"preferred_supplier_id\": 2,\n      \"material_name\": \"Silk Satin\",\n      \"model_name\": \"Pashmina\",\n      \"color_or_motif\": \"Ivory\",\n      \"size_label\": \"180 × 75 cm\",\n      \"stock_on_hand\": 15,\n      \"safety_stock\": 10,\n      \"unit_price\": 45000,\n      \"display_tone\": \"#f4efe6\"\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/products",
+                  "host": ["{{base_url}}"],
+                  "path": ["products"]
+                },
+                "description": "Akses: Owner, Admin Gudang. Field `variants` bersifat opsional dan disimpan atomik dalam satu transaksi."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Product by ID",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/products/2",
+                  "host": ["{{base_url}}"],
+                  "path": ["products", "2"]
+                },
+                "description": "Akses: Owner, Admin Gudang. ID 2 = Ceruty Babydoll (memiliki 2 varian di demoData.sql)."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Product",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"description\": \"Kerudung Voal Premium adem dan mudah dibentuk.\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/products/1",
+                  "host": ["{{base_url}}"],
+                  "path": ["products", "1"]
+                },
+                "description": "Akses: Owner, Admin Gudang."
+              },
+              "response": []
+            },
+            {
+              "name": "Archive Product",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "DELETE",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/products/6",
+                  "host": ["{{base_url}}"],
+                  "path": ["products", "6"]
+                },
+                "description": "Akses: Owner. Mengarsipkan produk (`is_active = false`) beserta seluruh variannya (`variant_status = inactive`) tanpa menghapus histori."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Variants",
+          "item": [
+            {
+              "name": "List Variants (Low Stock Filter)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/variants?stock_state=low&page=1&page_size=20",
+                  "host": ["{{base_url}}"],
+                  "path": ["variants"],
+                  "query": [
+                    { "key": "q", "value": "", "disabled": true },
+                    { "key": "category_id", "value": "2", "disabled": true },
+                    { "key": "supplier_id", "value": "2", "disabled": true },
+                    { "key": "stock_state", "value": "low" },
+                    { "key": "variant_status", "value": "active", "disabled": true },
+                    { "key": "page", "value": "1" },
+                    { "key": "page_size", "value": "20" },
+                    { "key": "sort_by", "value": "variant_id", "disabled": true },
+                    { "key": "sort_dir", "value": "asc", "disabled": true }
+                  ]
+                },
+                "description": "Akses: Owner, Admin Gudang. Pada demoData.sql, filter `stock_state=low` mengembalikan 3 varian: SKL-CT-PM-BLK, SKL-JR-IN-OLV, SKL-VL-PM-MOC."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Variant for Product",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"sku\": \"SKL-VL-SQ-DRS\",\n  \"barcode\": null,\n  \"category_id\": 1,\n  \"preferred_supplier_id\": 1,\n  \"material_name\": \"Voal\",\n  \"model_name\": \"Segi empat\",\n  \"color_or_motif\": \"Dusty Rose\",\n  \"size_label\": \"115 × 115 cm\",\n  \"stock_on_hand\": 0,\n  \"safety_stock\": 10,\n  \"unit_price\": 28000,\n  \"display_tone\": \"#d8a4a8\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/products/1/variants",
+                  "host": ["{{base_url}}"],
+                  "path": ["products", "1", "variants"]
+                },
+                "description": "Akses: Owner, Admin Gudang. Menambahkan varian baru pada product_id 1 (Voal Premium)."
+              },
+              "response": []
+            },
+            {
+              "name": "Get Variant by ID",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "GET",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/variants/2",
+                  "host": ["{{base_url}}"],
+                  "path": ["variants", "2"]
+                },
+                "description": "Akses: Owner, Admin Gudang. ID 2 = SKL-CT-PM-BLK (Ceruty Babydoll Hitam)."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Variant (Safety Stock / Price)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "PATCH",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Accept", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"safety_stock\": 15,\n  \"unit_price\": 33000\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/variants/2",
+                  "host": ["{{base_url}}"],
+                  "path": ["variants", "2"]
+                },
+                "description": "Akses: Owner, Admin Gudang. Pembaruan langsung `stock_on_hand` ditolak dengan 422; gunakan Stock Transactions atau Stock Opname."
+              },
+              "response": []
+            },
+            {
+              "name": "Archive Variant",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                },
+                "method": "DELETE",
+                "header": [{ "key": "Accept", "value": "application/json" }],
+                "url": {
+                  "raw": "{{base_url}}/variants/7",
+                  "host": ["{{base_url}}"],
+                  "path": ["variants", "7"]
+                },
+                "description": "Akses: Owner. Mengarsipkan varian (`variant_status = inactive`) tanpa menghapus histori."
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Users & Profile",
+      "description": "Manajemen profil sendiri dan pengelolaan akun pengguna oleh Owner.",
+      "item": [
+        {
+          "name": "Update Own Profile (Me)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Sakila Putri\",\n  \"phone\": \"0812-8877-6655\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/users/me",
+              "host": ["{{base_url}}"],
+              "path": ["users", "me"]
+            },
+            "description": "Akses: Owner, Admin Gudang."
+          },
+          "response": []
+        },
+        {
+          "name": "List Users",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/users?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["users"],
+              "query": [
+                { "key": "q", "value": "", "disabled": true },
+                { "key": "role_name", "value": "Admin Gudang", "disabled": true },
+                { "key": "account_status", "value": "active", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            },
+            "description": "Akses: Owner."
+          },
+          "response": []
+        },
+        {
+          "name": "Create User (Pending Setup)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Rina Amalia\",\n  \"email\": \"rina@hijabsakila.id\",\n  \"phone\": \"0813-4455-6677\",\n  \"role_name\": \"Admin Gudang\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": ["{{base_url}}"],
+              "path": ["users"]
+            },
+            "description": "Akses: Owner. Akun baru dibuat berstatus `pending_setup` dengan `password_hash = NULL`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get User by ID",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/users/1",
+              "host": ["{{base_url}}"],
+              "path": ["users", "1"]
+            },
+            "description": "Akses: Owner."
+          },
+          "response": []
+        },
+        {
+          "name": "Update User",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Rina Amalia Putri\",\n  \"role_name\": \"Admin Gudang\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/users/2",
+              "host": ["{{base_url}}"],
+              "path": ["users", "2"]
+            },
+            "description": "Akses: Owner. Self-lockout dicegah (Owner tidak bisa menurunkan peran atau menonaktifkan akunnya sendiri)."
+          },
+          "response": []
+        },
+        {
+          "name": "Deactivate User",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/users/2",
+              "host": ["{{base_url}}"],
+              "path": ["users", "2"]
+            },
+            "description": "Akses: Owner. Menonaktifkan akun (`account_status = inactive`), bukan hard delete."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Stock Transactions",
+      "description": "Barang masuk (`stock_in`), barang keluar (`stock_out`), konfirmasi atomik dengan row lock, dan pembatalan reversal.",
+      "item": [
+        {
+          "name": "List Stock Transactions",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/stock-transactions?from=2026-10-01&to=2026-10-31&page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["stock-transactions"],
+              "query": [
+                { "key": "transaction_type", "value": "stock_in", "disabled": true },
+                { "key": "transaction_status", "value": "confirmed", "disabled": true },
+                { "key": "variant_id", "value": "1", "disabled": true },
+                { "key": "sku", "value": "SKL-VL-SQ-CRM", "disabled": true },
+                { "key": "performed_by", "value": "1", "disabled": true },
+                { "key": "reference_code", "value": "INV-1024", "disabled": true },
+                { "key": "from", "value": "2026-10-01" },
+                { "key": "to", "value": "2026-10-31" },
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            },
+            "description": "Akses: Owner, Admin Gudang."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Stock In (Barang Masuk)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_type\": \"stock_in\",\n  \"reference_code\": \"INV-2026-0101\",\n  \"supplier_id\": 1,\n  \"occurred_at\": \"2026-12-04T10:00:00+07:00\",\n  \"notes\": \"Penerimaan stok dari CV Berkah Textile\",\n  \"confirm\": false,\n  \"items\": [\n    {\n      \"variant_id\": 1,\n      \"quantity\": 10,\n      \"unit_price\": 28000,\n      \"item_note\": \"Batch Voal Premium Cream\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/stock-transactions",
+              "host": ["{{base_url}}"],
+              "path": ["stock-transactions"]
+            },
+            "description": "Akses: Owner, Admin Gudang. Set `confirm: true` untuk langsung konfirmasi atomik atau `false` untuk membuat draft lalu konfirmasi lewat `/confirm`."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Stock Out (Barang Keluar)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transaction_type\": \"stock_out\",\n  \"reference_code\": \"TRX-2026-0102\",\n  \"occurred_at\": \"2026-12-04T11:30:00+07:00\",\n  \"notes\": \"Penjualan toko offline\",\n  \"confirm\": true,\n  \"items\": [\n    {\n      \"variant_id\": 4,\n      \"quantity\": 5,\n      \"unit_price\": 18000\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/stock-transactions",
+              "host": ["{{base_url}}"],
+              "path": ["stock-transactions"]
+            },
+            "description": "Akses: Owner, Admin Gudang. `supplier_id` tidak dikirim pada `stock_out`. Mengembalikan `409 INSUFFICIENT_STOCK` bila kuantitas melebihi saldo."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Stock Transaction by ID",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/stock-transactions/1",
+              "host": ["{{base_url}}"],
+              "path": ["stock-transactions", "1"]
+            },
+            "description": "Akses: Owner, Admin Gudang. ID 1 = INV-1024 (demoData.sql)."
+          },
+          "response": []
+        },
+        {
+          "name": "Confirm Draft Stock Transaction",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/stock-transactions/6/confirm",
+              "host": ["{{base_url}}"],
+              "path": ["stock-transactions", "6", "confirm"]
+            },
+            "description": "Akses: Owner, Admin Gudang. Mengunci varian dengan `SELECT ... FOR UPDATE`, memperbarui saldo, mencatat `stock_before`/`stock_after`, dan memicu notifikasi in-app jika stok rendah."
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Stock Transaction",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Kesalahan input jumlah penerimaan\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/stock-transactions/6/cancel",
+              "host": ["{{base_url}}"],
+              "path": ["stock-transactions", "6", "cancel"]
+            },
+            "description": "Akses: Owner. Membatalkan draft, atau mencatat transaksi reversal `REV-<ref>` secara atomik untuk transaksi terkonfirmasi tanpa menghapus histori."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Stock Opname",
+      "description": "Sesi hitung fisik persediaan dan penyesuaian stok atomik.",
+      "item": [
+        {
+          "name": "List Stock Opnames",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/stock-opnames?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["stock-opnames"],
+              "query": [
+                { "key": "opname_status", "value": "confirmed", "disabled": true },
+                { "key": "from", "value": "2026-10-01", "disabled": true },
+                { "key": "to", "value": "2026-12-31", "disabled": true },
+                { "key": "performed_by", "value": "1", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            },
+            "description": "Akses: Owner, Admin Gudang."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Draft Stock Opname",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference_code\": \"SO-010\",\n  \"occurred_at\": \"2026-12-04T15:00:00+07:00\",\n  \"notes\": \"Hitung ulang rak kerudung instan\",\n  \"items\": [\n    {\n      \"variant_id\": 3,\n      \"physical_quantity\": 5,\n      \"reason\": \"Hitung ulang fisik selisih -1 unit\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/stock-opnames",
+              "host": ["{{base_url}}"],
+              "path": ["stock-opnames"]
+            },
+            "description": "Akses: Owner, Admin Gudang. Membuat sesi opname berstatus `draft`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Stock Opname by ID",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/stock-opnames/1",
+              "host": ["{{base_url}}"],
+              "path": ["stock-opnames", "1"]
+            },
+            "description": "Akses: Owner, Admin Gudang. ID 1 = SO-009 (demoData.sql)."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Draft Stock Opname",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Hitung ulang rak kerudung instan dan voal\",\n  \"items\": [\n    {\n      \"variant_id\": 3,\n      \"physical_quantity\": 5,\n      \"reason\": \"Selisih hitung fisik berkurang\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/stock-opnames/2",
+              "host": ["{{base_url}}"],
+              "path": ["stock-opnames", "2"]
+            },
+            "description": "Akses: Owner, Admin Gudang. Hanya berlaku untuk sesi berstatus `draft`."
+          },
+          "response": []
+        },
+        {
+          "name": "Confirm Stock Opname",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/stock-opnames/2/confirm",
+              "host": ["{{base_url}}"],
+              "path": ["stock-opnames", "2", "confirm"]
+            },
+            "description": "Akses: Owner. Mengunci varian, menghitung ulang selisih aktual, membuat `stock_adjustment`, dan memperbarui saldo dalam satu transaksi."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Restock",
+      "description": "Daftar kebutuhan restock (tercatat + turunan <= safety_stock), transisi status, penerimaan stok, dan histori.",
+      "item": [
+        {
+          "name": "List Restock Requests & Suggestions",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/restock-requests?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests"],
+              "query": [
+                { "key": "request_status", "value": "suggested", "disabled": true },
+                { "key": "priority", "value": "high", "disabled": true },
+                { "key": "sku", "value": "SKL-CT-PM-BLK", "disabled": true },
+                { "key": "supplier_id", "value": "2", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            },
+            "description": "Akses: Owner, Admin Gudang. Menampilkan permintaan tercatat dan usulan turunan (`suggested`) bagi varian stok rendah."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Restock Request",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variant_id\": 2,\n  \"supplier_id\": 2,\n  \"recommended_quantity\": 22,\n  \"note\": \"Usulan restock Ceruty Babydoll Hitam\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/restock-requests",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests"]
+            },
+            "description": "Akses: Owner. Varian 2 = SKL-CT-PM-BLK (stock 8, safety 15, rekomendasi baseline 22)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Restock Request by ID",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/restock-requests/1",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests", "1"]
+            },
+            "description": "Akses: Owner, Admin Gudang."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Restock Request History",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/restock-requests/1/history",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests", "1", "history"]
+            },
+            "description": "Akses: Owner, Admin Gudang."
+          },
+          "response": []
+        },
+        {
+          "name": "Approve Restock Request",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Disetujui untuk pemesanan minggu ini\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/restock-requests/1/approve",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests", "1", "approve"]
+            },
+            "description": "Akses: Owner. Transisi `suggested` -> `approved`."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Restock Ordered (Local PO)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"PO lokal dicatat untuk Hijab Supply Bogor\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/restock-requests/1/order",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests", "1", "order"]
+            },
+            "description": "Akses: Owner. Transisi `approved` -> `ordered` (hanya status lokal, tanpa pengiriman PO eksternal)."
+          },
+          "response": []
+        },
+        {
+          "name": "Receive Restock (Auto Stock-In)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"received_quantity\": 22,\n  \"reference_code\": \"INV-RST-2026-001\",\n  \"occurred_at\": \"2026-12-05T09:30:00+07:00\",\n  \"notes\": \"Barang restock diterima lengkap\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/restock-requests/1/receive",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests", "1", "receive"]
+            },
+            "description": "Akses: Owner, Admin Gudang. Transisi `ordered` -> `received` sekaligus mencatat transaksi `stock_in` terkonfirmasi dan memperbarui saldo secara atomik."
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Restock Request",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Pemasok sedang kehabisan bahan ceruty hitam\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/restock-requests/1/cancel",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests", "1", "cancel"]
+            },
+            "description": "Akses: Owner. Field `reason` wajib diisi."
+          },
+          "response": []
+        },
+        {
+          "name": "Restore Cancelled Restock Request",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Bahan kembali tersedia di pemasok\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/restock-requests/1/restore",
+              "host": ["{{base_url}}"],
+              "path": ["restock-requests", "1", "restore"]
+            },
+            "description": "Akses: Owner. Transisi `cancelled` / `rejected` -> `suggested`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "description": "Notifikasi in-app terisolasi per pengguna aktif (kanal email/WhatsApp nonaktif).",
+      "item": [
+        {
+          "name": "List My Notifications",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/notifications?page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["notifications"],
+              "query": [
+                { "key": "delivery_status", "value": "sent", "disabled": true },
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            },
+            "description": "Akses: Owner, Admin Gudang (hanya menampilkan notifikasi milik user yang login)."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Notification as Read",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/notifications/1/read",
+              "host": ["{{base_url}}"],
+              "path": ["notifications", "1", "read"]
+            },
+            "description": "Akses: Pemilik notifikasi."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Settings",
+      "description": "Konfigurasi aplikasi berbasis allowlist (Owner only).",
+      "item": [
+        {
+          "name": "Get App Settings",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/settings",
+              "host": ["{{base_url}}"],
+              "path": ["settings"]
+            },
+            "description": "Akses: Owner. Mengembalikan setting allowlisted (`store.name`, `inventory.timezone`, `inventory.low_stock_operator`, `inventory.restock_formula`)."
+          },
+          "response": []
+        },
+        {
+          "name": "Update App Settings",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"store.name\": \"Toko Hijab Sakila Kab. Bogor\",\n  \"inventory.timezone\": \"Asia/Jakarta\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/settings",
+              "host": ["{{base_url}}"],
+              "path": ["settings"]
+            },
+            "description": "Akses: Owner. Hanya `store.name` dan `inventory.timezone` yang editable; key read-only atau tidak dikenali ditolak 422."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Stock Movements & Reports",
+      "description": "Histori mutasi kronologis dan laporan operasional live (posisi stok, mutasi, kebutuhan restock).",
+      "item": [
+        {
+          "name": "List Stock Movements",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/stock-movements?from=2026-10-01&to=2026-10-31&page=1&page_size=20",
+              "host": ["{{base_url}}"],
+              "path": ["stock-movements"],
+              "query": [
+                { "key": "transaction_type", "value": "stock_in", "disabled": true },
+                { "key": "variant_id", "value": "1", "disabled": true },
+                { "key": "sku", "value": "SKL-VL-SQ-CRM", "disabled": true },
+                { "key": "performed_by", "value": "1", "disabled": true },
+                { "key": "reference_code", "value": "INV-1024", "disabled": true },
+                { "key": "from", "value": "2026-10-01" },
+                { "key": "to", "value": "2026-10-31" },
+                { "key": "page", "value": "1" },
+                { "key": "page_size", "value": "20" }
+              ]
+            },
+            "description": "Akses: Owner, Admin Gudang. Menampilkan seluruh mutasi dari transaksi berstatus `confirmed`."
+          },
+          "response": []
+        },
+        {
+          "name": "Report — Stock Position",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/reports/stock?stock_state=low&format=json",
+              "host": ["{{base_url}}"],
+              "path": ["reports", "stock"],
+              "query": [
+                { "key": "category_id", "value": "2", "disabled": true },
+                { "key": "supplier_id", "value": "2", "disabled": true },
+                { "key": "stock_state", "value": "low" },
+                { "key": "format", "value": "json" }
+              ]
+            },
+            "description": "Akses: Owner. Format `json` aktif; `pdf`/`xlsx` mengembalikan `422 EXPORT_FORMAT_NOT_APPROVED` sampai format ekspor disahkan."
+          },
+          "response": []
+        },
+        {
+          "name": "Report — Stock Movements",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/reports/movements?from=2026-10-01&to=2026-10-31&format=json",
+              "host": ["{{base_url}}"],
+              "path": ["reports", "movements"],
+              "query": [
+                { "key": "from", "value": "2026-10-01" },
+                { "key": "to", "value": "2026-10-31" },
+                { "key": "transaction_type", "value": "stock_in", "disabled": true },
+                { "key": "variant_id", "value": "1", "disabled": true },
+                { "key": "performed_by", "value": "1", "disabled": true },
+                { "key": "format", "value": "json" }
+              ]
+            },
+            "description": "Akses: Owner. Mengagregasi mutasi dari tabel operasional terkonfirmasi (tidak menggunakan `demo_movement_metrics`)."
+          },
+          "response": []
+        },
+        {
+          "name": "Report — Restock Needs",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/reports/restock?format=json",
+              "host": ["{{base_url}}"],
+              "path": ["reports", "restock"],
+              "query": [
+                { "key": "request_status", "value": "suggested", "disabled": true },
+                { "key": "supplier_id", "value": "2", "disabled": true },
+                { "key": "priority", "value": "high", "disabled": true },
+                { "key": "format", "value": "json" }
+              ]
+            },
+            "description": "Akses: Owner."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
