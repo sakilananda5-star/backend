@@ -120,9 +120,3 @@ app.use(cors());
 }
 
 module.exports = createApp;
-
-
-  return app;
-}
-
-module.exports = createApp;
