@@ -1,4 +1,5 @@
 const express = require('express');
+const cors = require('cors');
 const createHealthRouter = require('./routes/health.routes');
 const createAuthRouter = require('./routes/auth.routes');
 const createDashboardRouter = require('./routes/dashboard.routes');
@@ -93,6 +94,14 @@ function createApp(database, services = {}) {
     restockRepository
   );
 
+  app.use(cors({
+    origin: [
+    'http://localhost:5173',
+    'https://proyek-sakila.vercel.app'
+  ],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Authorization', 'Content-Type']
+  }));
   app.use(express.json({ limit: '100kb' }));
   app.use('/api/v1', createHealthRouter(resolvedDatabase));
   app.use('/api/v1/auth', createAuthRouter(authService));
@@ -111,6 +120,12 @@ function createApp(database, services = {}) {
   app.use('/api/v1/reports', createReportsRouter(authService, reportsService));
   app.use(notFound);
   app.use(errorHandler);
+
+  return app;
+}
+
+module.exports = createApp;
+
 
   return app;
 }
