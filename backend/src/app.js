@@ -93,18 +93,13 @@ function createApp(database, services = {}) {
     new ReportsRepository(resolvedDatabase),
     restockRepository
   );
-
-  app.use(cors({
-    origin: [
-    'http://localhost:5173',
-    'https://proyek-sakila.vercel.app'
-  ],
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type']
-  }));
+app.use(cors());
   app.use(express.json({ limit: '100kb' }));
   app.use('/api/v1', createHealthRouter(resolvedDatabase));
   app.use('/api/v1/auth', createAuthRouter(authService));
+ 
+  
+  
   app.use('/api/v1/dashboard', createDashboardRouter(authService, dashboardService));
   app.use('/api/v1/categories', createCategoriesRouter(authService, categoriesService));
   app.use('/api/v1/suppliers', createSuppliersRouter(authService, suppliersService));
